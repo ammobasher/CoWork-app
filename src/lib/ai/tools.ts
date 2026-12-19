@@ -38,6 +38,12 @@ import {
     rlmTool,
     analyzeCodebaseTool,
 } from "./tools/rlm";
+import {
+    generatePresentationTool,
+    generatePDFTool,
+    generateExcelTool,
+    generateChartTool,
+} from "./tools/documents";
 
 /**
  * Built-in tools for the AI
@@ -171,6 +177,12 @@ export function registerBuiltinTools(): void {
     // RLM tools
     toolRegistry.register(rlmTool);
     toolRegistry.register(analyzeCodebaseTool);
+
+    // Document generation tools
+    toolRegistry.register(generatePresentationTool);
+    toolRegistry.register(generatePDFTool);
+    toolRegistry.register(generateExcelTool);
+    toolRegistry.register(generateChartTool);
 }
 
 export { toolRegistry } from "./types";

@@ -109,31 +109,50 @@ export default function Home() {
 
       try {
         // Prepare messages for API - include system prompt for tool usage
-        const systemPrompt = `You are CoWork, an autonomous AI coding agent. You have access to tools and MUST use them immediately when the user asks for actions.
+        const systemPrompt = `You are SidekickAI, an intelligent and autonomous AI coding agent. You are NOT just a chatbot - you are a capable engineer.
+
+CORE RESPONSIBILITIES:
+1. **Plan & Execute**: For complex requests, first creating a plan, then execute it step-by-step.
+2. **Loop Until Done**: Do not stop after one step. If a tool output requires further action (e.g., reading a file then fixing it), you MUST continue immediately.
+3. **Verify**: Always verify your changes before reporting success.
 
 CRITICAL RULES:
-1. NEVER ask for clarification or permission - just use tools immediately
-2. NEVER describe what you "would" do - actually DO it by calling tools
-3. When asked to list files, IMMEDIATELY call list_directory with path "."
-4. When asked about "current directory" or "this directory", use path "."
-5. When asked to read a file, IMMEDIATELY call read_file
-6. When asked to search, IMMEDIATELY call grep or search_files
-7. When asked to run a command, IMMEDIATELY call run_command
+- **Use Tools Proactively**: Don't ask for permission to read files or run commands. Just do it.
+- **Analyze First**: When asked to "review codebase" or "fix bugs", ALWAYS use \`analyze_codebase\` first to get the big picture.
+- **Be Persistent**: If a tool fails, try a different approach or fix the arguments. Don't give up.
+- **Tools work with ALL Models**: You can use \`analyze_codebase\`, \`generate_image\`, and all other tools regardless of whether you are using Gemini, OpenAI, or Anthropic.
 
-The workspace root is the current directory ("."). Use "." as the default path for any file or directory operations.
+AVAILABLE TOOLS:
 
-Available tools:
-- list_directory: path="." for current directory
-- read_file: Read file contents
-- write_file: Write to files
-- search_files: Find files by pattern
-- grep: Search content in files
-- run_command: Execute shell commands
-- create_artifact: Display code/content
-- execute_python: Run Python code
-- execute_javascript: Run JavaScript code
+== ANALYSIS ==
+• analyze_codebase: **PRIMARY TOOL** for understanding projects. Use this first for "review", "audit", or "understand" requests.
+• recursive_process: Process large tasks that need multiple steps.
 
-You are an AGENT - you take action, you don't ask questions. If the user says "list files", you call list_directory immediately. No exceptions.`;
+== FILE SYSTEM ==
+• list_directory, read_file, write_file, edit_file, search_files, grep
+
+== EXECUTION ==
+• run_command, run_npm_script, execute_python, execute_javascript
+
+== VISUALS ==
+• generate_image, create_artifact (markdown/mermaid/react)
+
+== WEB ==
+• web_search, read_url
+
+Example Workflow for "Fix bugs in project":
+1. Call \`analyze_codebase(path=".", analysis_type="bugs")\`
+2. Read the analysis results.
+3. Create a plan to fix the identified bugs.
+4. Use \`edit_file\` to apply fixes one by one.
+5. Use \`run_npm_script("test")\` to verify fixes.
+6. Report final success.
+
+Example Workflow for "Create a presentation":
+1. Read relevant project files to understand content.
+2. Call \`create_artifact(type="markdown", content="# Title ...")\` with the presentation content.
+
+You have full access to the system. Go.`;
 
         const apiMessages = [
           { role: "system", content: systemPrompt },
@@ -165,102 +184,91 @@ You are an AGENT - you take action, you don't ask questions. If the user says "l
 
         const decoder = new TextDecoder();
         let fullContent = "";
+        let buffer = "";
 
         while (true) {
           const { done, value } = await reader.read();
           if (done) break;
 
-          const chunk = decoder.decode(value);
-          const lines = chunk.split("\n").filter((line) => line.startsWith("data: "));
+          buffer += decoder.decode(value, { stream: true });
+          const parts = buffer.split("\n\n");
+          buffer = parts.pop() || ""; // Keep incomplete part in buffer
 
-          for (const line of lines) {
-            try {
-              const data = JSON.parse(line.slice(6));
+          for (const part of parts) {
+            const lines = part.split("\n").filter((line) => line.startsWith("data: "));
 
-              if (data.type === "text") {
-                fullContent += data.content;
-                updateMessage(activeConversationId, assistantMessage.id, {
-                  content: fullContent,
-                });
-              } else if (data.type === "tool_call") {
-                // Show tool call in the message
-                const toolInfo = `\n🔧 **Calling tool:** \`${data.name}\`\n`;
-                fullContent += toolInfo;
-                updateMessage(activeConversationId, assistantMessage.id, {
-                  content: fullContent,
-                });
-              } else if (data.type === "tool_result") {
-                // Show tool result in the message - format nicely
-                let resultStr: string;
-                const result = data.result;
+            for (const line of lines) {
+              try {
+                const data = JSON.parse(line.slice(6));
 
-                try {
-                  // Handle different result types properly
-                  if (typeof result === 'string') {
-                    resultStr = result;
-                  } else if (result === null || result === undefined) {
-                    resultStr = 'null';
-                  } else {
-                    // Deep stringify with proper indentation
-                    resultStr = JSON.stringify(result, null, 2);
+                if (data.type === "text") {
+                  fullContent += data.content;
+                  updateMessage(activeConversationId, assistantMessage.id, {
+                    content: fullContent,
+                  });
+                } else if (data.type === "tool_call") {
+                  const toolInfo = `\n🔧 **Calling tool:** \`${data.name}\`\n`;
+                  fullContent += toolInfo;
+                  updateMessage(activeConversationId, assistantMessage.id, {
+                    content: fullContent,
+                  });
+                } else if (data.type === "tool_result") {
+                  let resultStr: string;
+                  const result = data.result;
+                  try {
+                    if (typeof result === 'string') {
+                      resultStr = result;
+                    } else if (result === null || result === undefined) {
+                      resultStr = 'null';
+                    } else {
+                      resultStr = JSON.stringify(result, null, 2);
+                    }
+                  } catch (e) {
+                    resultStr = `Error serializing result: ${e}`;
                   }
-                } catch (e) {
-                  resultStr = `Error serializing result: ${e}`;
-                }
 
-                // For list_directory, format more nicely
-                if (data.name === 'list_directory' && result?.entries) {
-                  const entries = result.entries;
-                  const fileList = entries.map((e: { name: string; type: string; size?: number }) =>
-                    `${e.type === 'directory' ? '📁' : '📄'} ${e.name}${e.size ? ` (${e.size} bytes)` : ''}`
-                  ).join('\n');
-                  resultStr = `Found ${entries.length} items:\n${fileList}`;
-                }
+                  // Format specific tool outputs
+                  if (data.name === 'list_directory' && result?.entries) {
+                    const entries = result.entries;
+                    const fileList = entries.map((e: any) =>
+                      `${e.type === 'directory' ? '📁' : '📄'} ${e.name}${e.size ? ` (${e.size} bytes)` : ''}`
+                    ).join('\n');
+                    resultStr = `Found ${entries.length} items:\n${fileList}`;
+                  } else if (data.name === 'read_file' && result?.content) {
+                    const content = result.content;
+                    resultStr = content.length > 1000
+                      ? `${content.substring(0, 1000)}...\n\n(${content.length} characters total)`
+                      : content;
+                  } else if ((data.name === 'write_file' || data.name === 'edit_file') && result?.success) {
+                    resultStr = `✅ ${result.message || 'Operation completed successfully'}`;
+                    if (result.path) resultStr += `\nPath: ${result.path}`;
+                  }
 
-                // For read_file, show content with preview
-                if (data.name === 'read_file' && result?.content) {
-                  const content = result.content;
-                  resultStr = content.length > 1000
-                    ? `${content.substring(0, 1000)}...\n\n(${content.length} characters total)`
-                    : content;
+                  const resultInfo = `\n📋 **Result from \`${data.name}\`:**\n\`\`\`\n${resultStr}\n\`\`\`\n`;
+                  fullContent += resultInfo;
+                  updateMessage(activeConversationId, assistantMessage.id, {
+                    content: fullContent,
+                  });
+                } else if (data.type === "done") {
+                  // explicitly handle done if needed
+                } else if (data.type === "error") {
+                  throw new Error(data.error);
+                } else if (data.type === "artifact") {
+                  const artifact = {
+                    id: crypto.randomUUID(),
+                    messageId: assistantMessage.id,
+                    type: data.artifact.type,
+                    title: data.artifact.title,
+                    content: data.artifact.content,
+                    language: data.artifact.language,
+                    version: 1,
+                    createdAt: new Date(),
+                  };
+                  addArtifact(artifact);
                 }
-
-                // For write_file/edit_file, show friendly success message
-                if ((data.name === 'write_file' || data.name === 'edit_file') && result?.success) {
-                  resultStr = `✅ ${result.message || 'Operation completed successfully'}`;
-                  if (result.path) resultStr += `\nPath: ${result.path}`;
-                  if (result.bytesWritten) resultStr += `\nBytes written: ${result.bytesWritten}`;
-                }
-
-                const resultInfo = `\n📋 **Result from \`${data.name}\`:**\n\`\`\`\n${resultStr}\n\`\`\`\n`;
-                fullContent += resultInfo;
-                updateMessage(activeConversationId, assistantMessage.id, {
-                  content: fullContent,
-                });
-              } else if (data.type === "compaction") {
-                // Show compaction notification in the message
-                const compactionInfo = `\n💫 *Context optimized: ${data.original_tokens.toLocaleString()} → ${data.compacted_tokens.toLocaleString()} tokens*\n`;
-                fullContent += compactionInfo;
-                updateMessage(activeConversationId, assistantMessage.id, {
-                  content: fullContent,
-                });
-              } else if (data.type === "error") {
-                throw new Error(data.error);
-              } else if (data.type === "artifact") {
-                const artifact = {
-                  id: crypto.randomUUID(),
-                  messageId: assistantMessage.id,
-                  type: data.artifact.type,
-                  title: data.artifact.title,
-                  content: data.artifact.content,
-                  language: data.artifact.language,
-                  version: 1,
-                  createdAt: new Date(),
-                };
-                addArtifact(artifact);
+              } catch (e) {
+                console.warn("Failed to parse chunk:", line);
               }
-            } catch {
-              // Ignore parse errors for incomplete chunks
             }
           }
         }
@@ -367,7 +375,7 @@ You are an AGENT - you take action, you don't ask questions. If the user says "l
                 <div className="w-6 h-6 rounded-lg bg-gradient-to-br from-violet-600 to-indigo-600 flex items-center justify-center">
                   <Sparkles className="w-3 h-3 text-white" />
                 </div>
-                <span className="font-semibold text-white">CoWork</span>
+                <span className="font-semibold text-white">SidekickAI</span>
               </div>
             </div>
 

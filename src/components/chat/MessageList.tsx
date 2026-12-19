@@ -34,7 +34,7 @@ export function MessageList({ messages, streamingMessageId }: MessageListProps) 
                     </div>
                 </div>
 
-                <h2 className="mt-8 text-2xl font-bold text-white">Welcome to CoWork</h2>
+                <h2 className="mt-8 text-2xl font-bold text-white">Welcome to SidekickAI</h2>
                 <p className="mt-2 text-white/50 text-center max-w-md">
                     Your AI-powered workspace for coding, writing, and problem-solving.
                     Start a conversation to begin.

@@ -57,9 +57,10 @@ export async function POST(request: NextRequest) {
         // Build tool context for tool execution
         const toolContext: ToolContext = {
             apiKeys: {
-                openai: apiKeys.openai || apiKey,
+                openai: apiKeys.openai || (provider === 'openai' ? apiKey : undefined),
                 tavily: apiKeys.tavily,
-                anthropic: apiKeys.anthropic,
+                anthropic: apiKeys.anthropic || (provider === 'anthropic' ? apiKey : undefined),
+                gemini: apiKeys.gemini || (provider === 'gemini' ? apiKey : undefined),
             },
         };
 

@@ -75,6 +75,7 @@ export interface ToolContext {
     apiKeys?: {
         openai?: string;
         anthropic?: string;
+        gemini?: string;
         tavily?: string;
     };
     workspaceRoot?: string;

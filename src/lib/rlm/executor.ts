@@ -161,7 +161,8 @@ export class RLMExecutor {
       callStack: [...context.callStack, 'reduce'],
     };
 
-    const reduceTask = `Aggregate these chunk results for the task: ${task}\n\nYou have ${mapResults.length} chunk results to combine.`;
+    const reduceTask = `Aggregate these chunk results for the task: ${task}\n\nYou have ${mapResults.length} chunk results to combine. 
+CRITICAL: Do NOT just say "I have analyzed them". You MUST output the actual combined analysis content. Combine the details from all chunks into a single comprehensive report.`;
     return this.makeRLMCall(reduceTask, reduceContext, 'reduce');
   }
 

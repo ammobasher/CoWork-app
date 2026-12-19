@@ -42,7 +42,8 @@ export async function handleOpenAIChat(
         },
     })) : undefined;
 
-    let maxIterations = 50; // Increased from 10 to support complex multi-step reasoning
+    let maxIterations = 100; // Increased for autonomy
+    console.log(`[OpenAI] Starting loop with ${maxIterations} max iterations`);
 
     while (maxIterations > 0) {
         maxIterations--;
@@ -55,6 +56,9 @@ export async function handleOpenAIChat(
             max_tokens: options.maxTokens as number,
             tools: openaiTools,
         });
+
+        console.log(`[OpenAI] Streaming from model: ${model || "gpt-4o"}, with ${openaiTools?.length || 0} tools`);
+        console.log(`[OpenAI] Messages:`, JSON.stringify(openaiMessages.slice(-2)));
 
         let accumulatedText = "";
         const toolCalls: Map<number, { id: string; name: string; arguments: string }> = new Map();
@@ -115,10 +119,18 @@ export async function handleOpenAIChat(
                     });
                     controller.enqueue(encoder.encode(`data: ${toolResultData}\n\n`));
 
+                    let resultStr = JSON.stringify(result);
+                    if (resultStr.length > 50000) {
+                        resultStr = resultStr.substring(0, 50000) + "... (truncated due to size)";
+                    }
+
+                    // Inject system instruction to force continuation
+                    resultStr += "\n\n[SYSTEM: The tool execution is complete. You MUST now proceed to the next step of your plan or generate a response. Do not stop.]";
+
                     openaiMessages.push({
                         role: "tool",
                         tool_call_id: tc.id,
-                        content: JSON.stringify(result),
+                        content: resultStr,
                     });
                 } catch (error) {
                     const errorResult = {
@@ -134,6 +146,14 @@ export async function handleOpenAIChat(
                 }
             }
         } else {
+            console.log(`[OpenAI] Loop ending: accumulatedText=${accumulatedText.length}, toolCalls=${toolCalls.size}`);
+
+            // Safeguard: If no text and no tools, sending a helpful fallback message to keep the UI valid
+            if (!accumulatedText && toolCalls.size === 0 && maxIterations < 99) {
+                const fallback = "I completed the action but have no further output.";
+                const data = JSON.stringify({ type: "text", content: fallback });
+                controller.enqueue(encoder.encode(`data: ${data}\n\n`));
+            }
             break;
         }
     }

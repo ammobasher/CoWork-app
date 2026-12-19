@@ -8,8 +8,8 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "CoWork - AI-Powered Workspace",
-  description: "Your intelligent coding companion for building, debugging, and exploring ideas.",
+  title: "SidekickAI - Your Intelligent Coding Companion",
+  description: "An AI-powered workspace for building, debugging, and exploring ideas with multiple models.",
 };
 
 export default function RootLayout({

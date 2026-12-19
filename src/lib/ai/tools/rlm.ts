@@ -121,10 +121,13 @@ Strategies:
       } else if (toolContext?.apiKeys?.openai) {
         provider = 'openai';
         apiKey = toolContext.apiKeys.openai;
+      } else if (toolContext?.apiKeys?.gemini) {
+        provider = 'gemini';
+        apiKey = toolContext.apiKeys.gemini;
       } else {
         return {
           success: false,
-          error: "No API key available for RLM execution. Configure Anthropic or OpenAI API key.",
+          error: "No API key available for RLM execution. Configure Anthropic, OpenAI, or Gemini API key.",
         };
       }
 
@@ -149,7 +152,8 @@ Strategies:
             total_calls: result.trajectory?.totalCalls,
             max_depth: result.trajectory?.maxDepth,
           },
-          message: `RLM processing completed using ${strategy} strategy. Made ${result.trajectory?.totalCalls} recursive calls.`,
+          message: `RLM processing completed using ${strategy} strategy. Made ${result.trajectory?.totalCalls} recursive calls. 
+IMPORTANT: Now that you have the analysis, you MUST proceed to the next step of the plan (e.g., create artifacts, write code, etc). Do not stop.`,
         };
       } else {
         return {

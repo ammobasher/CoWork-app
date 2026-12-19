@@ -10,6 +10,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
     Check,
     Eye,
@@ -250,36 +251,24 @@ export function SettingsDialog() {
                                     ⚠️ {modelError[settings.aiProvider]}
                                 </p>
                             )}
-                            <div className="space-y-2">
-                                {loadingModels[settings.aiProvider] ? (
-                                    <div className="flex items-center justify-center py-4 text-white/50 text-sm">
-                                        <span className="animate-pulse">Loading models...</span>
-                                    </div>
-                                ) : (
-                                    getCurrentModels().map((model) => (
-                                        <button
-                                            key={model.id}
-                                            onClick={() => setActiveModel(model.id)}
-                                            className={cn(
-                                                "w-full flex items-center justify-between px-4 py-3 rounded-xl border transition-all duration-200",
-                                                activeModel === model.id
-                                                    ? "border-violet-500/50 bg-violet-500/10"
-                                                    : "border-white/10 bg-white/5 hover:bg-white/10"
-                                            )}
-                                        >
-                                            <div className="flex flex-col items-start">
-                                                <span className="text-sm text-white">{model.name}</span>
-                                                {model.id !== model.name && (
-                                                    <span className="text-xs text-white/40">{model.id}</span>
-                                                )}
-                                            </div>
-                                            {activeModel === model.id && (
-                                                <Check className="w-4 h-4 text-violet-400" />
-                                            )}
-                                        </button>
-                                    ))
-                                )}
-                            </div>
+                            {loadingModels[settings.aiProvider] ? (
+                                <div className="flex items-center justify-center py-4 text-white/50 text-sm">
+                                    <span className="animate-pulse">Loading models...</span>
+                                </div>
+                            ) : (
+                                <Select value={activeModel || ""} onValueChange={setActiveModel}>
+                                    <SelectTrigger className="w-full text-white">
+                                        <SelectValue placeholder="Select a model..." />
+                                    </SelectTrigger>
+                                    <SelectContent className="max-h-64 overflow-y-auto">
+                                        {getCurrentModels().map((model) => (
+                                            <SelectItem key={model.id} value={model.id}>
+                                                {model.name}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            )}
                         </div>
                     </TabsContent>
 

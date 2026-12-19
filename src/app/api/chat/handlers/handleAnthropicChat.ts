@@ -33,13 +33,14 @@ export async function handleAnthropicChat(
         input_schema: tool.parameters as Record<string, unknown>,
     })) : undefined;
 
-    let maxIterations = 50; // Increased from 10 to support complex multi-step reasoning
+    let maxIterations = 100; // Increased for autonomy
+    console.log(`[Anthropic] Starting loop with ${maxIterations} max iterations`);
 
     while (maxIterations > 0) {
         maxIterations--;
 
         const response = await anthropic.messages.create({
-            model: model || "claude-3-5-sonnet-20241022",
+            model: model || "claude-3-haiku-20240307",
             messages: anthropicMessages,
             max_tokens: (options.maxTokens as number) ?? 4096,
             stream: true,
@@ -152,9 +153,26 @@ export async function handleAnthropicChat(
 
             anthropicMessages.push({
                 role: "user",
-                content: toolResults,
+                content: toolResults.map(tr => {
+                    let text = tr.content || "";
+                    if (text.length > 50000) {
+                        text = text.substring(0, 50000) + "... (truncated due to size)";
+                    }
+                    // Inject system instruction
+                    text += "\n\n[SYSTEM: The tool execution is complete. You MUST now proceed to the next step of your plan or generate a response. Do not stop.]";
+
+                    return { ...tr, content: text };
+                }),
             });
         } else {
+            console.log(`[Anthropic] Loop ending: accumulatedText=${accumulatedText.length}, toolUses=${toolUses.length}`);
+
+            // Safeguard
+            if (!accumulatedText && toolUses.length === 0 && maxIterations < 99) {
+                const fallback = "I completed the action but have no further output.";
+                const data = JSON.stringify({ type: "text", content: fallback });
+                controller.enqueue(encoder.encode(`data: ${data}\n\n`));
+            }
             break;
         }
     }
